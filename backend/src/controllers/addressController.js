@@ -1,15 +1,21 @@
 const db = require('../config/db');
+const {
+  validateAddressCreate,
+  validateAddressUpdate,
+} = require('../validators/schemas');
 
+/**
+ * POST /api/customers/:customerId/addresses - Create an address for a customer.
+ */
 const createAddress = async (req, res, next) => {
   try {
+    const validation = validateAddressCreate(req.body);
+    if (validation) {
+      return res.status(400).json({ error: validation.error });
+    }
+
     const { customerId } = req.params;
     const { street, city, state, pincode, country } = req.body;
-
-    if (!street?.trim() || !city?.trim() || !state?.trim() || !pincode?.trim()) {
-      return res.status(400).json({
-        error: 'Street, city, state, and pincode are required',
-      });
-    }
 
     const [customer] = await db.query('SELECT id FROM customers WHERE id = ?', [customerId]);
     if (!customer.length) {
@@ -35,8 +41,16 @@ const createAddress = async (req, res, next) => {
   }
 };
 
+/**
+ * PUT /api/addresses/:id - Update an address.
+ */
 const updateAddress = async (req, res, next) => {
   try {
+    const validation = validateAddressUpdate(req.body);
+    if (validation) {
+      return res.status(400).json({ error: validation.error });
+    }
+
     const { id } = req.params;
     const { street, city, state, pincode, country } = req.body;
 
@@ -49,30 +63,18 @@ const updateAddress = async (req, res, next) => {
     const params = [];
 
     if (street !== undefined) {
-      if (!street?.trim()) {
-        return res.status(400).json({ error: 'Street cannot be empty' });
-      }
       updates.push('street = ?');
       params.push(street.trim());
     }
     if (city !== undefined) {
-      if (!city?.trim()) {
-        return res.status(400).json({ error: 'City cannot be empty' });
-      }
       updates.push('city = ?');
       params.push(city.trim());
     }
     if (state !== undefined) {
-      if (!state?.trim()) {
-        return res.status(400).json({ error: 'State cannot be empty' });
-      }
       updates.push('state = ?');
       params.push(state.trim());
     }
     if (pincode !== undefined) {
-      if (!pincode?.trim()) {
-        return res.status(400).json({ error: 'Pincode cannot be empty' });
-      }
       updates.push('pincode = ?');
       params.push(pincode.trim());
     }
@@ -95,6 +97,9 @@ const updateAddress = async (req, res, next) => {
   }
 };
 
+/**
+ * DELETE /api/addresses/:id - Delete an address.
+ */
 const deleteAddress = async (req, res, next) => {
   try {
     const { id } = req.params;

@@ -1,5 +1,15 @@
 const db = require('../config/db');
+const {
+  validateCustomerCreate,
+  validateCustomerUpdate,
+  normalizePhone,
+} = require('../validators/schemas');
 
+const VALID_SORT_COLUMNS = ['first_name', 'last_name', 'email', 'phone', 'created_at'];
+
+/**
+ * GET /api/customers - List customers with pagination, search, and filters.
+ */
 const getAllCustomers = async (req, res, next) => {
   try {
     const {
@@ -14,8 +24,7 @@ const getAllCustomers = async (req, res, next) => {
     } = req.query;
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
-    const validSortColumns = ['first_name', 'last_name', 'email', 'phone', 'created_at'];
-    const sortCol = validSortColumns.includes(sortBy) ? sortBy : 'created_at';
+    const sortCol = VALID_SORT_COLUMNS.includes(sortBy) ? sortBy : 'created_at';
     const order = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     let whereClause = '1=1';
@@ -76,6 +85,9 @@ const getAllCustomers = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/customers/:id - Fetch a single customer with addresses.
+ */
 const getCustomerById = async (req, res, next) => {
   try {
     const [customers] = await db.query(
@@ -107,34 +119,32 @@ const getCustomerById = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/customers - Create a new customer.
+ */
 const createCustomer = async (req, res, next) => {
   try {
+    const validation = validateCustomerCreate(req.body);
+    if (validation) {
+      return res.status(400).json({ error: validation.error });
+    }
+
     const { first_name, last_name, email, phone } = req.body;
+    const phoneNormalized = normalizePhone(phone);
 
-    if (!first_name?.trim() || !last_name?.trim() || !email?.trim() || !phone?.trim()) {
-      return res.status(400).json({
-        error: 'First name, last name, email, and phone are required',
-      });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({ error: 'Invalid email format' });
-    }
-
-    const [existingEmail] = await db.query('SELECT id FROM customers WHERE email = ?', [email]);
+    const [existingEmail] = await db.query('SELECT id FROM customers WHERE email = ?', [email.trim()]);
     if (existingEmail.length) {
       return res.status(409).json({ error: 'Email already exists' });
     }
 
-    const [existingPhone] = await db.query('SELECT id FROM customers WHERE phone = ?', [phone]);
+    const [existingPhone] = await db.query('SELECT id FROM customers WHERE phone = ?', [phoneNormalized]);
     if (existingPhone.length) {
       return res.status(409).json({ error: 'Phone number already exists' });
     }
 
     const [result] = await db.query(
       'INSERT INTO customers (first_name, last_name, email, phone) VALUES (?, ?, ?, ?)',
-      [first_name.trim(), last_name.trim(), email.trim(), phone.trim()]
+      [first_name.trim(), last_name.trim(), email.trim(), phoneNormalized]
     );
 
     const [newCustomer] = await db.query('SELECT * FROM customers WHERE id = ?', [result.insertId]);
@@ -144,8 +154,16 @@ const createCustomer = async (req, res, next) => {
   }
 };
 
+/**
+ * PUT /api/customers/:id - Update an existing customer.
+ */
 const updateCustomer = async (req, res, next) => {
   try {
+    const validation = validateCustomerUpdate(req.body);
+    if (validation) {
+      return res.status(400).json({ error: validation.error });
+    }
+
     const { first_name, last_name, email, phone } = req.body;
     const { id } = req.params;
 
@@ -158,28 +176,15 @@ const updateCustomer = async (req, res, next) => {
     const params = [];
 
     if (first_name !== undefined) {
-      if (!first_name?.trim()) {
-        return res.status(400).json({ error: 'First name cannot be empty' });
-      }
       updates.push('first_name = ?');
       params.push(first_name.trim());
     }
     if (last_name !== undefined) {
-      if (!last_name?.trim()) {
-        return res.status(400).json({ error: 'Last name cannot be empty' });
-      }
       updates.push('last_name = ?');
       params.push(last_name.trim());
     }
     if (email !== undefined) {
-      if (!email?.trim()) {
-        return res.status(400).json({ error: 'Email cannot be empty' });
-      }
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
-        return res.status(400).json({ error: 'Invalid email format' });
-      }
-      const [dupEmail] = await db.query('SELECT id FROM customers WHERE email = ? AND id != ?', [email, id]);
+      const [dupEmail] = await db.query('SELECT id FROM customers WHERE email = ? AND id != ?', [email.trim(), id]);
       if (dupEmail.length) {
         return res.status(409).json({ error: 'Email already exists' });
       }
@@ -187,15 +192,13 @@ const updateCustomer = async (req, res, next) => {
       params.push(email.trim());
     }
     if (phone !== undefined) {
-      if (!phone?.trim()) {
-        return res.status(400).json({ error: 'Phone cannot be empty' });
-      }
-      const [dupPhone] = await db.query('SELECT id FROM customers WHERE phone = ? AND id != ?', [phone, id]);
+      const phoneNormalized = normalizePhone(phone);
+      const [dupPhone] = await db.query('SELECT id FROM customers WHERE phone = ? AND id != ?', [phoneNormalized, id]);
       if (dupPhone.length) {
         return res.status(409).json({ error: 'Phone number already exists' });
       }
       updates.push('phone = ?');
-      params.push(phone.trim());
+      params.push(phoneNormalized);
     }
 
     if (updates.length === 0) {
@@ -212,6 +215,9 @@ const updateCustomer = async (req, res, next) => {
   }
 };
 
+/**
+ * DELETE /api/customers/:id - Delete a customer and their addresses.
+ */
 const deleteCustomer = async (req, res, next) => {
   try {
     const { id } = req.params;

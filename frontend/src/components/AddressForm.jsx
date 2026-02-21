@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 
-export default function AddressForm({ address, onSubmit, onCancel }) {
+export default function AddressForm({ address, onSubmit, onCancel, onClearError }) {
   const [form, setForm] = useState({
     street: '',
     city: '',
@@ -22,12 +22,25 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
     }
   }, [address]);
 
+  const streetRegex = /^[a-zA-Z0-9\s.,#\-/]+$/;
+  const cityStateRegex = /^[a-zA-Z\s\-'.]+$/;
+  const pincodeRegex = /^\d{4,10}$|^\d{5}-\d{4}$/;
+
   const validate = () => {
     const next = {};
-    if (!form.street?.trim()) next.street = 'Street is required';
-    if (!form.city?.trim()) next.city = 'City is required';
-    if (!form.state?.trim()) next.state = 'State is required';
-    if (!form.pincode?.trim()) next.pincode = 'Pincode/ZIP is required';
+    const street = form.street?.trim();
+    const city = form.city?.trim();
+    const state = form.state?.trim();
+    const pincode = form.pincode?.trim();
+    if (!street) next.street = 'Street is required';
+    else if (!streetRegex.test(street)) next.street = 'Street can only contain letters, numbers, spaces, and .,#-/';
+    if (!city) next.city = 'City is required';
+    else if (!cityStateRegex.test(city)) next.city = 'City can only contain letters, spaces, hyphens, and apostrophes';
+    if (!state) next.state = 'State is required';
+    else if (!cityStateRegex.test(state)) next.state = 'State can only contain letters, spaces, hyphens, and apostrophes';
+    if (!pincode) next.pincode = 'Pincode/ZIP is required';
+    else if (!pincodeRegex.test(pincode)) next.pincode = 'Pincode/ZIP must be 4–10 digits (e.g. 12345 or 12345-6789)';
+    if (!form.country?.trim()) next.country = 'Country is required';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -51,7 +64,7 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
         <input
           id="street"
           value={form.street}
-          onChange={(e) => setForm((f) => ({ ...f, street: e.target.value }))}
+          onChange={(e) => { setForm((f) => ({ ...f, street: e.target.value })); onClearError?.(); }}
           className={errors.street ? 'invalid' : ''}
         />
         {errors.street && <span className="error">{errors.street}</span>}
@@ -62,7 +75,7 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
           <input
             id="city"
             value={form.city}
-            onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+            onChange={(e) => { setForm((f) => ({ ...f, city: e.target.value })); onClearError?.(); }}
             className={errors.city ? 'invalid' : ''}
           />
           {errors.city && <span className="error">{errors.city}</span>}
@@ -72,7 +85,7 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
           <input
             id="state"
             value={form.state}
-            onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+            onChange={(e) => { setForm((f) => ({ ...f, state: e.target.value })); onClearError?.(); }}
             className={errors.state ? 'invalid' : ''}
           />
           {errors.state && <span className="error">{errors.state}</span>}
@@ -84,7 +97,7 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
           <input
             id="pincode"
             value={form.pincode}
-            onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))}
+            onChange={(e) => { setForm((f) => ({ ...f, pincode: e.target.value })); onClearError?.(); }}
             className={errors.pincode ? 'invalid' : ''}
           />
           {errors.pincode && <span className="error">{errors.pincode}</span>}
@@ -94,8 +107,10 @@ export default function AddressForm({ address, onSubmit, onCancel }) {
           <input
             id="country"
             value={form.country}
-            onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+            onChange={(e) => { setForm((f) => ({ ...f, country: e.target.value })); onClearError?.(); }}
+            className={errors.country ? 'invalid' : ''}
           />
+          {errors.country && <span className="error">{errors.country}</span>}
         </div>
       </div>
       <div className="form-actions">
